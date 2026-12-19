@@ -127,10 +127,21 @@
     };
 
     let saveTimer = null;
+    function save() {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        VR.storage.saveTeam(store.serialize());
+    }
+
     store.scheduleSave = function () {
         clearTimeout(saveTimer);
-        saveTimer = setTimeout(() => VR.storage.saveTeam(store.serialize()), SAVE_DELAY_MS);
+        saveTimer = setTimeout(save, SAVE_DELAY_MS);
     };
+
+    // fechou antes do debounce, grava na saída
+    window.addEventListener("pagehide", () => {
+        if (saveTimer) save();
+    });
 
     VR.store = store;
 })((window.VR = window.VR || {}));

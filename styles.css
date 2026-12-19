@@ -740,13 +740,14 @@ select:focus {
     top: 0;
     left: 0;
     width: 100%;
+    height: 100%;
     will-change: transform, filter;
 }
 
 .reel-slide {
     display: block;
     width: 100%;
-    height: var(--slide-h, 100%);
+    height: 100%;
     object-fit: cover;
     object-position: 50% 30%;
 }
@@ -1348,6 +1349,7 @@ select:focus {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 0.75rem;
     background: rgba(22, 25, 32, 0.8);
     border: 1px solid var(--border-color);
     border-radius: 4px;
@@ -1430,6 +1432,7 @@ select:focus {
     display: flex;
     flex-direction: column;
     min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .profile-item-name small {
@@ -1452,6 +1455,15 @@ select:focus {
 }
 
 @media (max-width: 480px) {
+    .profile-item {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .profile-item-actions {
+        justify-content: flex-end;
+    }
+
     .profile-save-area {
         flex-direction: column;
         align-items: stretch;
@@ -1508,6 +1520,7 @@ select:focus {
 }
 
 .toast {
+    overflow-wrap: anywhere;
     background: rgba(17, 20, 26, 0.97);
     border: 1px solid var(--border-color);
     border-radius: 4px;
@@ -1560,5 +1573,92 @@ select:focus {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
+    }
+}
+
+.results-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.btn-copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 36px;
+}
+
+.v-button:disabled,
+.v-button:disabled:hover {
+    opacity: 0.5;
+    cursor: wait;
+    background: var(--primary);
+    box-shadow: none;
+    transform: skewX(-10deg);
+}
+
+.btn-reroll:disabled {
+    opacity: 0.35;
+    cursor: wait;
+    pointer-events: none;
+}
+
+.players-count-picker select:disabled {
+    opacity: 0.5;
+    cursor: wait;
+}
+
+.is-loading .card-agent-art::after,
+.is-loading .card-weapon-portrait-container::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 255, 255, 0.07);
+    animation: loadPulse 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes loadPulse {
+    from { opacity: 0.2; }
+    to { opacity: 1; }
+}
+
+/* no painel estreito a função vai pra linha de baixo, senão corta o nome */
+@media (min-width: 481px) {
+    #agents-players-list .player-input-card {
+        flex-wrap: wrap;
+    }
+
+    #agents-players-list .player-name-wrapper {
+        flex: 1;
+        min-width: 0;
+    }
+
+    #agents-players-list .player-role-select {
+        order: 1;
+        flex-basis: 100%;
+    }
+}
+
+@media (max-width: 480px) {
+    .modal-content.glass-card {
+        padding: 0;
+    }
+
+    .modal-header,
+    .modal-body,
+    .modal-footer {
+        padding: 1rem;
+    }
+
+    .agent-selector-container {
+        padding: 0.5rem;
+    }
+
+    .agent-selector-grid {
+        grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+        gap: 0.5rem;
     }
 }

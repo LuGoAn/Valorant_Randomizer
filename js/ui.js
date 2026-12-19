@@ -13,6 +13,7 @@
     const $ = id => document.getElementById(id);
 
     let spinning = false; // bloqueia clique durante o sorteio
+    let lastFocused = null;
     let editingPlayer = null; // jogador aberto no modal
     const shown = { agents: [], weapons: [] }; // cards na tela + update() de cada um
 
@@ -27,6 +28,31 @@
             button.tabIndex = active ? 0 : -1;
             $(`section-${name}`).classList.toggle("active", active);
         });
+    }
+
+    function setSpinning(value) {
+        const focused = document.activeElement;
+        spinning = value;
+        document.querySelectorAll("#btn-randomize-agents, #btn-randomize-weapons, .btn-reroll, #agents-player-count, #weapons-player-count")
+            .forEach(control => { control.disabled = value; });
+
+        // botão desabilitado perde o foco, devolve pra quem tava no teclado
+        if (value) lastFocused = focused;
+        else if (lastFocused && document.activeElement === document.body) lastFocused.focus({ preventScroll: true });
+    }
+
+    async function copyResults(kind) {
+        const { field } = KINDS[kind];
+        const text = store.players
+            .map((player, index) => player[field] && `${store.displayName(index)}: ${player[field].name}`)
+            .filter(Boolean)
+            .join(" | ");
+        try {
+            await navigator.clipboard.writeText(text);
+            toast("Resultado copiado.", "success");
+        } catch (error) {
+            toast("O navegador não deixou copiar.", "error");
+        }
     }
 
     function bindTabs() {
@@ -272,6 +298,7 @@
     function showEmpty(kind) {
         const container = $(KINDS[kind].containerId);
         shown[kind] = [];
+        $(`btn-copy-${kind}`).hidden = true;
         container.classList.add("empty");
         container.replaceChildren(
             h("div", { class: "empty-state" },
@@ -310,11 +337,9 @@
 
     function runReel(card, info, items, duration) {
         return new Promise(resolve => {
-            const slideH = card.host.clientHeight;
             const last = items.length - 1;
             const blurFactor = motion() === 1 ? 0.2 : 0;
 
-            card.reel.style.setProperty("--slide-h", `${slideH}px`);
             card.track.replaceChildren(...items.map(item => {
                 const slide = h("img", { class: "reel-slide", alt: "" });
                 setImage(slide, info.imageOf(item), item.displayIcon);
@@ -330,7 +355,7 @@
                 const speed = 3 * Math.pow(1 - u, 2) * last / (duration / 1000); // slides por segundo
                 const blur = Math.min(5, speed * blurFactor);
 
-                card.track.style.transform = `translateY(${-position * slideH}px)`;
+                card.track.style.transform = `translateY(${-position * 100}%)`;
                 card.track.style.filter = blur > 0.3 ? `blur(${blur.toFixed(1)}px)` : "none";
 
                 const index = Math.round(position);
@@ -355,7 +380,7 @@
         card.update(final);
         card.root.classList.remove("is-pending");
 
-        setTimeout(() => {
+        card.cleanup = setTimeout(() => {
             card.track.replaceChildren();
             card.track.style.cssText = "";
             card.root.classList.remove("is-landed");
@@ -364,8 +389,14 @@
 
     async function spinCards(kind, entries) {
         const info = KINDS[kind];
-        entries.forEach(({ card }) => card.root.classList.add("is-pending"));
+        entries.forEach(({ card }) => {
+            clearTimeout(card.cleanup); // senão a limpeza do giro anterior apaga este
+            card.root.classList.remove("is-landed");
+            card.root.classList.add("is-pending");
+        });
+        entries.forEach(({ card }) => card.root.classList.add("is-loading"));
         await preload(entries.flatMap(({ items }) => items.map(info.imageOf)));
+        entries.forEach(({ card }) => card.root.classList.remove("is-loading"));
         await Promise.all(entries.map(async ({ card, items, duration, index, final }) => {
             await runReel(card, info, items, duration);
             await land(card, info, index, final);
@@ -380,12 +411,13 @@
         const info = KINDS[kind];
         const container = $(info.containerId);
         const scale = motion();
-        spinning = true;
+        $(`btn-copy-${kind}`).hidden = true;
         try {
             const cards = store.players.map((_, index) => info.build(index));
             shown[kind] = cards;
             container.classList.remove("empty");
             container.replaceChildren(...cards.map(card => card.root));
+            setSpinning(true);
             cards.forEach((card, index) => {
                 card.root.style.setProperty("--i", index);
                 card.root.classList.add("card-enter");
@@ -400,8 +432,9 @@
             });
             await spinCards(kind, entries);
             await sleep(200);
+            $(`btn-copy-${kind}`).hidden = false;
         } finally {
-            spinning = false;
+            setSpinning(false);
         }
     }
 
@@ -409,14 +442,14 @@
         const card = shown[kind][index];
         if (!card) return;
         const duration = SPIN_ONE_MS * motion();
-        spinning = true;
+        setSpinning(true);
         try {
             const current = store.players[index][KINDS[kind].field];
             const items = buildReelItems(reelCount(duration), () => preview(index), current, final);
             await spinCards(kind, [{ card, items, duration, index, final }]);
             await sleep(200);
         } finally {
-            spinning = false;
+            setSpinning(false);
         }
     }
 
@@ -496,7 +529,11 @@
 
         const current = store.players[index].weapon;
         const others = pool.filter(weapon => !current || weapon.uuid !== current.uuid);
-        await revealOne("weapons", index, () => solver.pickRandom(pool), solver.pickRandom(others.length ? others : pool));
+        if (others.length === 0) {
+            toast("Não há outra arma nas categorias marcadas.", "error");
+            return;
+        }
+        await revealOne("weapons", index, () => solver.pickRandom(pool), solver.pickRandom(others));
     }
 
     function renderCategories() {
@@ -725,6 +762,11 @@
         $("weapons-player-count").addEventListener("change", event => onCountChange(event.target));
         $("btn-randomize-agents").addEventListener("click", randomizeAgents);
         $("btn-randomize-weapons").addEventListener("click", randomizeWeapons);
+        TABS.forEach(kind => {
+            const button = $(`btn-copy-${kind}`);
+            button.prepend(icon("copy"));
+            button.addEventListener("click", () => copyResults(kind));
+        });
 
         $("btn-agent-modal-close").addEventListener("click", Modal.close);
         $("btn-agents-all").addEventListener("click", () => setVisibleAgents(() => true));
